@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildGmailAppComposeUrl,
+  buildGmailWebComposeUrl,
   buildSearchEntries,
   computeDecimalAge,
   filterSearchEntries,
   formatDecimalAge,
+  isMobileDeviceForGmail,
   isValidSafeUrl,
-  mergePortfolioConfig,
   sanitizeAuthorName,
   validateInquiryForm,
 } from './portfolioLogic';
@@ -21,44 +23,45 @@ test('computeDecimalAge calculates elapsed years accurately', () => {
 });
 
 test('formatDecimalAge returns tabular string with requested precision', () => {
-  assert.equal(formatDecimalAge(20.254401854, 9), '20.254401854 yrs');
+  assert.equal(formatDecimalAge(22.596, 9), '22.596000000 yrs');
   assert.equal(formatDecimalAge(-3, 2), '0.00 yrs');
 });
 
-test('filterSearchEntries returns sections and case studies when query is blank', () => {
+test('buildSearchEntries includes Skills and excludes removed sections/editor', () => {
   const entries = buildSearchEntries(DEFAULT_PORTFOLIO_CONFIG);
-  const defaults = filterSearchEntries(entries, '');
-  assert.ok(defaults.some((item) => item.label === 'About'));
-  assert.ok(defaults.some((item) => item.group === 'Case Studies'));
+  assert.ok(entries.some((item) => item.label === 'Skills'));
+  assert.ok(!entries.some((item) => item.label === 'Design'));
+  assert.ok(!entries.some((item) => item.label === 'UI'));
+  assert.ok(!entries.some((item) => item.label === 'Edit portfolio'));
 });
 
-test('filterSearchEntries ranks exact and prefix matches first', () => {
+test('filterSearchEntries matches project names and skill items', () => {
   const entries = buildSearchEntries(DEFAULT_PORTFOLIO_CONFIG);
   const helmResults = filterSearchEntries(entries, 'helm');
   assert.equal(helmResults[0]?.group, 'Case Studies');
   assert.ok(helmResults[0]?.label.toLowerCase().includes('helm'));
 
-  const drawResults = filterSearchEntries(entries, 'draw');
-  assert.ok(drawResults.length >= 2);
+  const supabaseResults = filterSearchEntries(entries, 'supabase');
+  assert.ok(supabaseResults.some((item) => item.group === 'Skills'));
 });
 
 test('validateInquiryForm enforces required fields and email format', () => {
   const invalid = validateInquiryForm({
     name: 'A',
     email: 'wrong-email',
-    projectType: '',
+    role: '',
     message: 'Too short',
   });
   assert.equal(invalid.valid, false);
   assert.ok(invalid.errors.name);
   assert.ok(invalid.errors.email);
-  assert.ok(invalid.errors.projectType);
+  assert.ok(invalid.errors.role);
   assert.ok(invalid.errors.message);
 
   const valid = validateInquiryForm({
     name: 'Maya Patel',
     email: 'maya@studio.co',
-    projectType: 'Design Engineering Role',
+    role: 'Design Engineering Role',
     message: 'We are hiring a founding design engineer for our new creative tool.',
   });
   assert.equal(valid.valid, true);
@@ -78,13 +81,24 @@ test('isValidSafeUrl blocks javascript URIs and allows https/mailto/relative', (
   assert.equal(isValidSafeUrl('javascript:alert(1)'), false);
 });
 
-test('mergePortfolioConfig safely merges partial overrides without losing defaults', () => {
-  const merged = mergePortfolioConfig(DEFAULT_PORTFOLIO_CONFIG, {
-    fullName: 'Rohan Kulkarni',
-    email: 'not-valid',
-    projects: [],
-  });
-  assert.equal(merged.fullName, 'Rohan Kulkarni');
-  assert.equal(merged.email, DEFAULT_PORTFOLIO_CONFIG.email);
-  assert.equal(merged.projects.length, DEFAULT_PORTFOLIO_CONFIG.projects.length);
+test('Gmail compose helpers target web on desktop and native app on iOS/Android', () => {
+  const email = 'contact.aryan.p@gmail.com';
+  const webUrl = buildGmailWebComposeUrl(email);
+  assert.equal(
+    webUrl,
+    'https://mail.google.com/mail/?view=cm&fs=1&to=contact.aryan.p%40gmail.com',
+  );
+
+  const iosUrl = buildGmailAppComposeUrl(email, 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)');
+  assert.equal(iosUrl, 'googlegmail:///co?to=contact.aryan.p%40gmail.com');
+
+  const androidUrl = buildGmailAppComposeUrl(email, 'Mozilla/5.0 (Linux; Android 14; Pixel 8)');
+  assert.ok(androidUrl.startsWith('intent://co?to=contact.aryan.p%40gmail.com#Intent;scheme=googlegmail;package=com.google.android.gm;S.browser_fallback_url='));
+  assert.ok(androidUrl.includes(encodeURIComponent(webUrl)));
+
+  assert.equal(isMobileDeviceForGmail('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', false), false);
+  assert.equal(isMobileDeviceForGmail('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', false), true);
+  assert.equal(isMobileDeviceForGmail('Mozilla/5.0 (Linux; Android 14; Pixel 8)', false), true);
+  assert.equal(isMobileDeviceForGmail('Mozilla/5.0 (X11; Linux x86_64)', true), true);
 });
+

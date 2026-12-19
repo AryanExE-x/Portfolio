@@ -2,52 +2,60 @@ import { useState } from 'react';
 import { Menu, Moon, Search, Sun, X } from 'lucide-react';
 import type { ThemeMode } from '../../types/portfolio';
 import { BrandMark } from './BrandMark';
+import { AmbientSoundToggle } from './AmbientSoundToggle';
 
 interface HeaderProps {
   wordmark: string;
   theme: ThemeMode;
-  onToggleTheme: () => void;
+  ambientAudioUrl?: string;
+  ambientYoutubeId?: string;
+  onToggleTheme: (origin?: { x: number; y: number }) => void;
   onOpenSearch: () => void;
+  onNotify?: (message: string) => void;
 }
 
 const NAV_LINKS = [
   { label: 'About', href: '#about' },
   { label: 'Projects', href: '#projects' },
-  { label: 'Design', href: '#design' },
-  { label: 'UI', href: '#ui' },
+  { label: 'Skills', href: '#skills' },
+  { label: 'Experience', href: '#experience' },
   { label: 'Education', href: '#education' },
 ];
 
 export function Header({
   wordmark,
   theme,
+  ambientAudioUrl,
+  ambientYoutubeId,
   onToggleTheme,
   onOpenSearch,
+  onNotify,
 }: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
     <header
-      className="sticky top-0 z-50 w-full backdrop-blur-md border-b transition-colors duration-200"
+      className="no-print sticky top-0 z-50 w-full backdrop-blur-md border-b header-wave-backdrop"
       style={{
-        backgroundColor: 'var(--header-bg)',
         borderColor: 'var(--border-hairline)',
+        transform: 'translateZ(0)',
+        willChange: 'transform',
       }}
     >
-      <div className="mx-auto max-w-[920px] h-16 px-5 sm:px-8 flex items-center justify-between gap-4 sm:gap-8">
-        {/* Zone 1: Brand mark & single-line wordmark */}
+      <div className="mx-auto max-w-[920px] h-16 px-5 sm:px-8 flex items-center justify-between gap-3 sm:gap-6">
+        {/* Zone 1: Dual-theme curved A brand mark & single-line wordmark */}
         <a
           href="#top"
-          className="inline-flex items-center gap-2.5 text-[15px] font-display font-semibold tracking-tight whitespace-nowrap shrink-0 transition-opacity hover:opacity-80"
+          className="inline-flex items-center gap-2 text-[15px] font-display font-semibold tracking-tight whitespace-nowrap shrink-0 transition-opacity hover:opacity-80"
           style={{ color: 'var(--text-primary)' }}
           aria-label={`${wordmark} home`}
         >
-          <BrandMark className="w-5 h-5" />
+          <BrandMark className="w-9 h-9 sm:w-10 sm:h-10" />
           <span>{wordmark}</span>
         </a>
 
         {/* Zone 2: Clean single-line text navigation links */}
-        <nav aria-label="Main" className="hidden md:flex items-center gap-6">
+        <nav aria-label="Main" className="hidden md:flex items-center gap-5 lg:gap-6">
           {NAV_LINKS.map((link) => (
             <a
               key={link.href}
@@ -60,12 +68,12 @@ export function Header({
           ))}
         </nav>
 
-        {/* Zone 3: Search trigger & Theme switch */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        {/* Zone 3: Search trigger, Ambient sound spectrum toggle & Theme switch */}
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={onOpenSearch}
-            className="inline-flex items-center gap-2 h-9 px-3 rounded-lg border text-[13px] transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0 hover:border-[var(--border-strong)]"
+            className="inline-flex items-center gap-2 h-9 px-2.5 sm:px-3 rounded-lg border text-[13px] transition-[border-color] duration-150 cursor-pointer whitespace-nowrap shrink-0 hover:border-[var(--border-strong)]"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-hairline)',
@@ -87,10 +95,25 @@ export function Header({
             </kbd>
           </button>
 
+          <AmbientSoundToggle
+            audioUrl={ambientAudioUrl}
+            youtubeId={ambientYoutubeId}
+            volume={6}
+            onNotify={onNotify}
+          />
+
           <button
             type="button"
-            onClick={onToggleTheme}
-            className="inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-colors duration-150 cursor-pointer shrink-0 hover:border-[var(--border-strong)]"
+            data-theme-toggle="true"
+            onClick={(e) => {
+              if (e.clientX !== 0 || e.clientY !== 0) {
+                onToggleTheme({ x: e.clientX, y: e.clientY });
+              } else {
+                const rect = e.currentTarget.getBoundingClientRect();
+                onToggleTheme({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+              }
+            }}
+            className="inline-flex items-center justify-center w-9 h-9 rounded-lg border transition-[border-color] duration-150 cursor-pointer shrink-0 hover:border-[var(--border-strong)]"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-hairline)',

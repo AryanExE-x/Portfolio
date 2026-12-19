@@ -1,51 +1,36 @@
 import { useCallback, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ArrowUp } from 'lucide-react';
 import { DEFAULT_PORTFOLIO_CONFIG } from './data/portfolioConfig';
 import type {
-  DesignPiece,
   DrawboardEntry,
-  PortfolioConfig,
   ProjectItem,
   SearchEntry,
   ThemeMode,
 } from './types/portfolio';
-import { mergePortfolioConfig } from './utils/portfolioLogic';
-import {
-  loadDrawboardEntries,
-  saveDrawboardEntries,
-} from './services/drawboardStorage';
+import { database } from './services/drawboardStorage';
+import { useSmoothScroll } from './hooks/useSmoothScroll';
 import { Header } from './components/layout/Header';
 import { DitherBanner } from './components/layout/DitherBanner';
-import { ThemeInkSweep } from './components/layout/ThemeInkSweep';
+import { SnowfallOverlay } from './components/layout/SnowfallOverlay';
+import { PremiumCursor } from './components/layout/PremiumCursor';
 import { ProfileHero } from './components/sections/ProfileHero';
 import { ProjectsSection } from './components/sections/ProjectsSection';
-import { DesignSection } from './components/sections/DesignSection';
-import { UiLabSection } from './components/sections/UiLabSection';
+import { SketchInkDefs } from './components/sections/ProjectSketchArt';
+import { CodingActivitySection } from './components/sections/CodingActivitySection';
+import { SkillsSection } from './components/sections/SkillsSection';
 import { ExperienceEducation } from './components/sections/ExperienceEducation';
 import { DrawboardSection } from './components/sections/DrawboardSection';
 import { SearchPalette } from './components/modals/SearchPalette';
 import {
   CaseStudyModal,
-  DesignLightboxModal,
+  PrintableResumeSheet,
   ProjectsArchiveModal,
   ResumeModal,
-  UiFoldModal,
 } from './components/modals/PortfolioModals';
 import { DrawCanvasModal, DrawGalleryModal } from './components/modals/DrawboardModals';
-import { EditorDrawer } from './components/modals/EditorDrawer';
 
-const STORAGE_CONFIG_KEY = 'flagship_portfolio_config_v1';
 const STORAGE_THEME_KEY = 'flagship_portfolio_theme_v1';
-
-function loadInitialConfig(): PortfolioConfig {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_CONFIG_KEY);
-    if (!raw) return DEFAULT_PORTFOLIO_CONFIG;
-    return mergePortfolioConfig(DEFAULT_PORTFOLIO_CONFIG, JSON.parse(raw));
-  } catch {
-    return DEFAULT_PORTFOLIO_CONFIG;
-  }
-}
 
 function loadInitialTheme(): ThemeMode {
   try {
@@ -58,26 +43,24 @@ function loadInitialTheme(): ThemeMode {
 }
 
 export default function App() {
-  const [config, setConfig] = useState<PortfolioConfig>(loadInitialConfig);
-  const [drawings, setDrawings] = useState<DrawboardEntry[]>(loadDrawboardEntries);
+  const config = DEFAULT_PORTFOLIO_CONFIG;
+  const [drawings, setDrawings] = useState<DrawboardEntry[]>([]);
+  const [cursor, setCursor] = useState<Parameters<typeof database.loadDrawings>[0]>();
+  const [loadingDrawings, setLoadingDrawings] = useState(false);
+  const [galleryError, setGalleryError] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(loadInitialTheme);
 
-  // Theme ink sweep state
-  const [sweeping, setSweeping] = useState(false);
-  const [pendingTheme, setPendingTheme] = useState<ThemeMode>('light');
+  // Smooth scrolling across wheel & anchor navigation
+  useSmoothScroll();
 
   // Modals & popovers
   const [searchOpen, setSearchOpen] = useState(false);
   const [hirePopoverOpen, setHirePopoverOpen] = useState(false);
   const [activeProject, setActiveProject] = useState<ProjectItem | null>(null);
   const [projectsArchiveOpen, setProjectsArchiveOpen] = useState(false);
-  const [activeDesign, setActiveDesign] = useState<DesignPiece | null>(null);
-  const [designArchiveOpen, setDesignArchiveOpen] = useState(false);
-  const [uiFoldOpen, setUiFoldOpen] = useState(false);
   const [resumeOpen, setResumeOpen] = useState(false);
   const [drawModalOpen, setDrawModalOpen] = useState(false);
   const [drawGalleryOpen, setDrawGalleryOpen] = useState(false);
-  const [editorOpen, setEditorOpen] = useState(false);
 
   // Quiet toast feedback
   const [toast, setToast] = useState<string | null>(null);
@@ -115,52 +98,83 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const handleToggleTheme = useCallback(() => {
-    if (sweeping) return;
-    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
-    setPendingTheme(next);
-    setSweeping(true);
-  }, [theme, sweeping]);
+  const handleToggleTheme = useCallback(
+    (origin?: { x: number; y: number }) => {
+      const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+      const root = document.documentElement;
 
-  const handleSweepComplete = useCallback(() => {
-    setTheme(pendingTheme);
-    window.setTimeout(() => {
-      setSweeping(false);
-    }, 320);
-  }, [pendingTheme]);
+      const applyNextTheme = () => {
+        root.classList.toggle('dark', next === 'dark');
+        try {
+          window.localStorage.setItem(STORAGE_THEME_KEY, next);
+        } catch {
+          // ignore storage errors
+        }
+        flushSync(() => {
+          setTheme(next);
+        });
+      };
 
-  const handleSaveConfig = useCallback((next: PortfolioConfig) => {
-    setConfig(next);
+      let x = origin?.x;
+      let y = origin?.y;
+      if (x === undefined || y === undefined) {
+        const toggleBtn = document.querySelector<HTMLButtonElement>('[data-theme-toggle="true"]');
+        if (toggleBtn) {
+          const rect = toggleBtn.getBoundingClientRect();
+          x = rect.left + rect.width / 2;
+          y = rect.top + rect.height / 2;
+        } else {
+          x = window.innerWidth * 0.5;
+          y = 0;
+        }
+      }
+
+      root.style.setProperty('--vt-x', `${x}px`);
+      root.style.setProperty('--vt-y', `${y}px`);
+
+      const doc = document as Document & {
+        startViewTransition?: (updateCallback: () => void) => { finished: Promise<void> };
+      };
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (!doc.startViewTransition || prefersReduced) {
+        applyNextTheme();
+        return;
+      }
+
+      doc.startViewTransition(() => {
+        applyNextTheme();
+      });
+    },
+    [theme]
+  );
+
+  const loadPage = useCallback(async (before?: Parameters<typeof database.loadDrawings>[0]) => {
+    setLoadingDrawings(true);
+    setGalleryError(false);
     try {
-      window.localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(next));
+      const { entries, next } = await database.loadDrawings(before);
+      // A visitor may have posted while the first page was loading.
+      setDrawings(current => {
+        const seen = new Set(current.map(entry => entry.id));
+        return [...current, ...entries.filter(entry => !seen.has(entry.id))];
+      });
+      setCursor(next);
     } catch {
-      // ignore storage errors
+      setGalleryError(true);
+    } finally {
+      setLoadingDrawings(false);
     }
   }, []);
 
-  const handleAddDrawing = useCallback(
-    (entry: DrawboardEntry) => {
-      setDrawings((prev) => {
-        const next = [entry, ...prev];
-        saveDrawboardEntries(next);
-        return next;
-      });
-      notify(`Posted sketch by ${entry.author} to Drawboard.`);
-    },
-    [notify]
-  );
+  useEffect(() => { void loadPage(); }, [loadPage]);
 
-  const handleDeleteDrawing = useCallback(
-    (id: string) => {
-      setDrawings((prev) => {
-        const next = prev.filter((item) => item.id !== id);
-        saveDrawboardEntries(next);
-        return next;
-      });
-      notify('Removed sketch from Drawboard.');
-    },
-    [notify]
-  );
+  const handleAddDrawing = useCallback((entry: DrawboardEntry) => {
+    setDrawings(current => [entry, ...current.filter(item => item.id !== entry.id)]);
+    notify('Your sketch is on the Drawboard.');
+  }, [notify]);
 
   const handleSearchSelect = useCallback(
     (entry: SearchEntry) => {
@@ -175,19 +189,6 @@ export default function App() {
           if (proj) setActiveProject(proj);
           break;
         }
-        case 'design': {
-          const des = config.designs.find((d) => d.id === entry.target);
-          if (des) {
-            setDesignArchiveOpen(false);
-            setActiveDesign(des);
-          }
-          break;
-        }
-        case 'ui': {
-          const el = document.getElementById('ui');
-          if (el) el.scrollIntoView({ behavior: 'smooth' });
-          break;
-        }
         case 'theme':
           handleToggleTheme();
           break;
@@ -196,200 +197,180 @@ export default function App() {
             document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
             window.setTimeout(() => setHirePopoverOpen(true), 260);
           } else if (entry.target === 'resume') setResumeOpen(true);
-          else if (entry.target === 'editor') setEditorOpen(true);
           else if (entry.target === 'draw') setDrawModalOpen(true);
           break;
       }
     },
-    [config.projects, config.designs, handleToggleTheme]
+    [config.projects, handleToggleTheme]
   );
 
   return (
-    <div id="top" className="min-h-screen portfolio-backdrop transition-colors duration-250">
-      <Header
-        wordmark={config.brandWordmark}
-        theme={theme}
-        onToggleTheme={handleToggleTheme}
-        onOpenSearch={() => setSearchOpen(true)}
-      />
+    <>
+      <div id="top" className="no-print min-h-screen portfolio-backdrop">
+        {/* Shared SVG displacement filter for sketchy uneven card borders */}
+        <SketchInkDefs />
 
-      {/* Centered flagship architectural column */}
-      <main
-        className="mx-auto max-w-[920px] min-h-screen border-x transition-colors duration-250 overflow-x-clip"
-        style={{
-          backgroundColor: 'var(--bg-canvas)',
-          borderColor: 'var(--border-hairline)',
-          boxShadow: 'var(--shadow-card)',
-        }}
-      >
-        <DitherBanner theme={theme} position="top" />
+        {/* Inverted premium glowing cursor (desktop fine pointer only) */}
+        <PremiumCursor theme={theme} />
 
-        <ProfileHero
-          config={config}
-          hirePopoverOpen={hirePopoverOpen}
-          onToggleHirePopover={setHirePopoverOpen}
-          onOpenResume={() => setResumeOpen(true)}
-          onOpenEditor={() => setEditorOpen(true)}
-          onNotify={notify}
-        />
+        {/* Smooth ambient snowfall (white in dark mode, small black flakes in light mode) */}
+        <SnowfallOverlay theme={theme} />
 
-        <div className="mx-5 sm:mx-10 border-t" style={{ borderColor: 'var(--border-hairline)' }} />
-
-        <ProjectsSection
-          projects={config.projects}
-          onSelectProject={setActiveProject}
-          onViewAll={() => setProjectsArchiveOpen(true)}
-        />
-
-        <DesignSection
-          designs={config.designs}
-          onSelectDesign={(d) => {
-            setDesignArchiveOpen(false);
-            setActiveDesign(d);
-          }}
-          onViewAll={() => {
-            setActiveDesign(null);
-            setDesignArchiveOpen(true);
-          }}
-        />
-
-        <UiLabSection
-          items={config.uiItems}
+        <Header
+          wordmark={config.brandWordmark}
           theme={theme}
-          onViewAll={() => setUiFoldOpen(true)}
+          ambientAudioUrl={config.ambientAudioUrl}
+          ambientYoutubeId={config.ambientYoutubeId}
+          onToggleTheme={handleToggleTheme}
+          onOpenSearch={() => setSearchOpen(true)}
           onNotify={notify}
         />
 
-        <ExperienceEducation
-          experience={config.experience}
-          education={config.education}
-          closingHeadline={config.closingHeadline}
-          email={config.email}
-          onNotify={notify}
-        />
-
-        <DrawboardSection
-          entries={drawings}
-          onOpenDraw={() => setDrawModalOpen(true)}
-          onOpenGallery={() => setDrawGalleryOpen(true)}
-        />
-
-        <footer className="relative">
-          <div
-            className="px-5 sm:px-10 py-6 border-t flex items-center justify-between gap-4 text-[13px]"
-            style={{
-              borderColor: 'var(--border-hairline)',
-              color: 'var(--text-muted)',
-            }}
-          >
-            <p>{config.footerCopyright}</p>
-            <a
-              href="#top"
-              className="inline-flex items-center gap-1 transition-colors hover:text-[var(--text-primary)] whitespace-nowrap"
-            >
-              <span>Back to top</span>
-              <ArrowUp className="w-3.5 h-3.5" />
-            </a>
-          </div>
-          <DitherBanner theme={theme} position="bottom" />
-        </footer>
-      </main>
-
-      {/* Organic theme switch ink sweep */}
-      <ThemeInkSweep
-        active={sweeping}
-        targetTheme={pendingTheme}
-        onComplete={handleSweepComplete}
-      />
-
-      {/* Modals & Drawers */}
-      <SearchPalette
-        open={searchOpen}
-        config={config}
-        onClose={() => setSearchOpen(false)}
-        onSelectEntry={handleSearchSelect}
-      />
-
-      <CaseStudyModal
-        project={activeProject}
-        allProjects={config.projects}
-        onClose={() => setActiveProject(null)}
-        onSelectProject={setActiveProject}
-      />
-
-      <ProjectsArchiveModal
-        open={projectsArchiveOpen}
-        projects={config.projects}
-        onClose={() => setProjectsArchiveOpen(false)}
-        onSelectProject={setActiveProject}
-      />
-
-      <DesignLightboxModal
-        design={activeDesign}
-        allDesigns={config.designs}
-        showAllMode={designArchiveOpen}
-        onClose={() => {
-          setActiveDesign(null);
-          setDesignArchiveOpen(false);
-        }}
-        onSelectDesign={(d) => {
-          setDesignArchiveOpen(false);
-          setActiveDesign(d);
-        }}
-      />
-
-      <UiFoldModal
-        open={uiFoldOpen}
-        items={config.uiItems}
-        theme={theme}
-        onClose={() => setUiFoldOpen(false)}
-        onNotify={notify}
-      />
-
-      <ResumeModal
-        open={resumeOpen}
-        config={config}
-        onClose={() => setResumeOpen(false)}
-      />
-
-      <DrawCanvasModal
-        open={drawModalOpen}
-        onClose={() => setDrawModalOpen(false)}
-        onSubmitDrawing={handleAddDrawing}
-      />
-
-      <DrawGalleryModal
-        open={drawGalleryOpen}
-        entries={drawings}
-        onClose={() => setDrawGalleryOpen(false)}
-        onOpenDraw={() => setDrawModalOpen(true)}
-        onDeleteEntry={handleDeleteDrawing}
-      />
-
-      <EditorDrawer
-        open={editorOpen}
-        config={config}
-        defaultConfig={DEFAULT_PORTFOLIO_CONFIG}
-        onSave={handleSaveConfig}
-        onClose={() => setEditorOpen(false)}
-        onNotify={notify}
-      />
-
-      {/* Subtle accessible toast */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="animate-popover-in fixed bottom-5 left-1/2 -translate-x-1/2 z-[130] px-4 py-2.5 rounded-full border text-[13px] font-medium shadow-xl whitespace-nowrap"
+        {/* Centered flagship architectural column */}
+        <main
+          className="relative z-10 mx-auto max-w-[920px] min-h-screen border-x overflow-x-clip"
           style={{
-            backgroundColor: 'var(--bg-elevated)',
-            borderColor: 'var(--border-strong)',
-            color: 'var(--text-primary)',
+            backgroundColor: 'var(--bg-canvas)',
+            borderColor: 'var(--border-hairline)',
+            boxShadow: 'var(--shadow-card)',
           }}
         >
-          {toast}
-        </div>
-      )}
-    </div>
+          <DitherBanner theme={theme} position="top" />
+
+          <ProfileHero
+            config={config}
+            hirePopoverOpen={hirePopoverOpen}
+            onToggleHirePopover={setHirePopoverOpen}
+            onOpenResume={() => setResumeOpen(true)}
+            onNotify={notify}
+          />
+
+          <div
+            className="mx-5 sm:mx-10 border-t"
+            style={{ borderColor: 'var(--border-hairline)' }}
+          />
+
+          <ProjectsSection
+            projects={config.projects}
+            onSelectProject={setActiveProject}
+            onViewAll={() => setProjectsArchiveOpen(true)}
+          />
+
+          <div
+            className="mx-5 sm:mx-10 border-t"
+            style={{ borderColor: 'var(--border-hairline)' }}
+          />
+
+          <CodingActivitySection theme={theme} />
+
+          <div
+            className="mx-5 sm:mx-10 border-t"
+            style={{ borderColor: 'var(--border-hairline)' }}
+          />
+
+          <SkillsSection skillGroups={config.skillGroups} />
+
+          <ExperienceEducation
+            experience={config.experience}
+            education={config.education}
+            closingHeadline={config.closingHeadline}
+            email={config.email}
+            onNotify={notify}
+          />
+
+          <DrawboardSection
+            entries={drawings.slice(0, 24)}
+            loading={loadingDrawings}
+            loadError={galleryError}
+            onOpenDraw={() => setDrawModalOpen(true)}
+            onOpenGallery={() => setDrawGalleryOpen(true)}
+          />
+
+          <footer className="relative">
+            <div
+              className="px-5 sm:px-10 py-6 border-t flex items-center justify-between gap-4 text-[13px]"
+              style={{
+                borderColor: 'var(--border-hairline)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              <p>{config.footerCopyright}</p>
+              <a
+                href="#top"
+                className="inline-flex items-center gap-1 transition-colors hover:text-[var(--text-primary)] whitespace-nowrap"
+              >
+                <span>Back to top</span>
+                <ArrowUp className="w-3.5 h-3.5" />
+              </a>
+            </div>
+            <DitherBanner theme={theme} position="bottom" />
+          </footer>
+        </main>
+
+        {/* Modals */}
+        <SearchPalette
+          open={searchOpen}
+          config={config}
+          onClose={() => setSearchOpen(false)}
+          onSelectEntry={handleSearchSelect}
+        />
+
+        <CaseStudyModal
+          project={activeProject}
+          allProjects={config.projects}
+          onClose={() => setActiveProject(null)}
+          onSelectProject={setActiveProject}
+        />
+
+        <ProjectsArchiveModal
+          open={projectsArchiveOpen}
+          projects={config.projects}
+          onClose={() => setProjectsArchiveOpen(false)}
+          onSelectProject={setActiveProject}
+        />
+
+        <ResumeModal
+          open={resumeOpen}
+          config={config}
+          onClose={() => setResumeOpen(false)}
+        />
+
+        <DrawCanvasModal
+          open={drawModalOpen}
+          onClose={() => setDrawModalOpen(false)}
+          onSubmitDrawing={handleAddDrawing}
+        />
+
+        <DrawGalleryModal
+          open={drawGalleryOpen}
+          entries={drawings}
+          onClose={() => setDrawGalleryOpen(false)}
+          onOpenDraw={() => setDrawModalOpen(true)}
+          loading={loadingDrawings}
+          loadError={galleryError}
+          hasMore={Boolean(cursor)}
+          onLoadMore={() => void loadPage(cursor)}
+        />
+
+        {/* Subtle accessible toast */}
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="animate-popover-in fixed bottom-5 left-1/2 -translate-x-1/2 z-[130] px-4 py-2.5 rounded-full border text-[13px] font-medium shadow-xl whitespace-nowrap"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {toast}
+          </div>
+        )}
+      </div>
+
+      {/* Dedicated 1-page themed PDF resume (visible only during print / Save PDF) */}
+      <PrintableResumeSheet config={config} />
+    </>
   );
 }

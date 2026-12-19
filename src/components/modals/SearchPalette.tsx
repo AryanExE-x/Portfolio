@@ -112,7 +112,7 @@ export function SearchPalette({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search the portfolio"
               aria-label="Search the portfolio"
-              className="w-full h-11 pl-10 pr-4 rounded-xl border text-[14px] outline-none transition-colors focus:border-blue-500"
+              className="w-full h-11 pl-10 pr-4 rounded-xl border text-[14px] outline-none transition-colors focus:border-[var(--text-primary)]"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 borderColor: 'var(--border-strong)',
@@ -143,13 +143,13 @@ export function SearchPalette({
                         onClose();
                       }}
                       className={`w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-3 text-left cursor-pointer transition-colors ${
-                        active ? 'bg-blue-500/12' : 'hover:bg-black/5 dark:hover:bg-white/5'
+                        active ? 'bg-black/6 dark:bg-white/10' : 'hover:bg-black/5 dark:hover:bg-white/5'
                       }`}
                     >
                       <div className="min-w-0">
                         <p
                           className="text-[14px] font-medium truncate"
-                          style={{ color: active ? '#3b82f6' : 'var(--text-primary)' }}
+                          style={{ color: 'var(--text-primary)' }}
                         >
                           {entry.label}
                         </p>
@@ -166,7 +166,7 @@ export function SearchPalette({
                         className="text-[11.5px] shrink-0 flex items-center gap-1"
                         style={{ color: 'var(--text-muted)' }}
                       >
-                        {active && <CornerDownLeft className="w-3 h-3 text-blue-500" />}
+                        {active && <CornerDownLeft className="w-3 h-3" style={{ color: 'var(--text-primary)' }} />}
                         <span>{entry.group}</span>
                       </span>
                     </button>

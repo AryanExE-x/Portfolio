@@ -1,187 +1,35 @@
-# Drawboard Storage Explained + Supabase & Vercel Setup Guide
+# PortfolioV0.10 on Supabase
 
-## How Drawboard Works Right Now (Before Supabase)
+The connected project is `vtzopjswabfwmzefggaf`. The database setup has already been applied through Supabase MCP. [The SQL file](./supabase/schema.sql) records the schema and scheduled worker. It targets this project and includes its dashboard URL.
 
-Currently, when someone draws on the **Drawboard** and clicks **Post to gallery**:
+## View submissions
 
-1. The HTML5 `<canvas>` exports their sketch as a **base64 PNG image string** (`dataUrl`) along with the raw stroke points (`strokes`) and their name (`author`).
-2. `src/services/drawboardStorage.ts` saves that array inside **`localStorage`** under the key `flagship_portfolio_drawboard_v1`.
-3. **Important limitation**: `localStorage` lives **only inside that visitor's own browser**. If Visitor A posts a drawing on their laptop, Visitor B on their phone will *not* see it yet.
+- [Drawings](https://supabase.com/dashboard/project/vtzopjswabfwmzefggaf/editor/17753?schema=public) are public. Each `drawboard_entries` row contains a PNG data URL, author and timestamp. Delete a row in Table Editor to moderate the board. The website shows only drawings saved in this table. Older browser-only sketches from V0.9 stay on their original device.
+- [Call requests](https://supabase.com/dashboard/project/vtzopjswabfwmzefggaf/editor/17765?schema=public) require dashboard access. Each `hire_inquiries` row includes the caller’s name, email, role, request and submission time. The website can submit a request but cannot read private rows, edit submissions or delete posts.
 
-Once you connect **Supabase**, drawings become shared globally:
-- The actual **PNG image file** is uploaded to **Supabase Storage** (a bucket named `drawboard`).
-- The **author name**, **public image URL**, and **timestamp** are saved as a row in the **PostgreSQL table** `drawboard_entries`.
-- Whenever anyone opens your portfolio, the app fetches all rows from `drawboard_entries` and renders every visitor's sketch in the scrolling marquee.
+## View the PNG files
 
----
+Open [Storage → Files](https://supabase.com/dashboard/project/vtzopjswabfwmzefggaf/storage/files) and choose **Portfolio Drawboards**. Select a PNG for a preview or download. Its filename is the drawing ID followed by `.png`. The bucket stays private. The gallery reads the original PNG from the public drawing row so new sketches appear immediately.
 
-## Step 1 — Create Your Supabase Project
+Every insert in `drawboard_entries` queues one copy in `drawboard_uploads`. The scheduled job `portfolio-drawboard-storage` checks for pending uploads every minute and handles up to five per run. The [Edge Function](./supabase/functions/portfolio-drawboard-sync/index.ts) uploads from the database, downloads the file and compares every byte before reporting success. Only a matching one-time token can trigger a copy. No browser needs a Storage write policy or privileged key.
 
-1. Go to [supabase.com](https://supabase.com), sign in, and click **New Project**.
-2. Pick a project name (e.g., `my-portfolio`), set a strong database password, and choose a region close to your visitors.
-3. Wait ~1–2 minutes for provisioning to finish.
+In Table Editor, `verified_at` records success. If a copy fails, check `last_error` and `next_attempt_at`. Retries preserve existing files. To remove a sketch completely, delete the gallery row and its private PNG separately. Removing only the PNG leaves the public gallery entry intact.
 
-## Step 2 — Run the Database & Storage Schema
+The setup is already deployed. To recreate it, first apply [schema.sql](./supabase/schema.sql), create the private bucket with the exact name above, deploy `portfolio-drawboard-sync` using the [function configuration](./supabase/config.toml), then apply [drawboard-storage.sql](./supabase/drawboard-storage.sql). The migration queues existing drawings automatically.
 
-1. Inside your Supabase dashboard, click **SQL Editor** in the left sidebar → **New query**.
-2. Open the file **`supabase/schema.sql`** from this project, copy everything, paste it into the SQL Editor, and click **Run**.
-3. Verify it created:
-   - Table **`public.drawboard_entries`** (stores `id`, `author`, `image_url`, `storage_path`, `created_at`).
-   - Table **`public.hire_inquiries`** (optional — stores "Hire me" call requests).
-   - Public Storage bucket **`drawboard`** (max 512 KB per PNG/WebP upload).
+## Run locally or deploy
 
-## Step 3 — Grab Your API Keys
+1. Use Node 24 and run `npm ci`. The local connection lives in the ignored `.env.local`. On a fresh checkout, copy `.env.example` to `.env.local` and fill in the [publishable key](https://supabase.com/dashboard/project/vtzopjswabfwmzefggaf/settings/api-keys).
+2. Run `npm run dev` and open the URL shown. Use `npm test`, `npm run lint` and `npm run build` to verify changes. The tests use isolated Postgres and simulated HTTP responses. They do not send email.
+3. For Vercel, set the project root to the folder containing this package.json, use the Vite preset and publish `dist`. Copy `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the local file into the deployment environment and rebuild. Vite bundles these values into the browser app. Use only the public Supabase key there.
 
-1. In Supabase, go to **Project Settings** → **API** (or **Connect**).
-2. Copy two values:
-   - **Project URL** (`https://xxxxx.supabase.co`)
-   - **Publishable / Anon public key** (safe to use in browser apps with RLS enabled)
+## Email notifications
 
-> **Security note**: Never put the `service_role` secret key in frontend code or `VITE_*` variables.
+[Supabase Cron](https://supabase.com/dashboard/project/vtzopjswabfwmzefggaf/integrations/cron/jobs) runs `portfolio-call-notifications` every minute. It processes up to five queued requests per run. Resend sends one plain-text message per request to **contact.aryan.p@gmail.com** with the details, ID and a link filtered to the request. Sign in to Supabase to open the link.
 
-## Step 4 — Install Supabase Client & Add `.env.local`
+[Supabase Vault](https://supabase.com/dashboard/project/vtzopjswabfwmzefggaf/integrations/vault/secrets) holds the private settings.
 
-In your project terminal:
+- `portfolio_resend_api_key` holds a [Resend sending key](https://resend.com/api-keys).
+- `portfolio_resend_from` holds the sender address on a [verified domain](https://resend.com/domains). Without it, the worker uses `onboarding@resend.dev`. [Resend limits that test sender](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain) to the account’s own email. Use a verified sender for production.
 
-```bash
-npm install @supabase/supabase-js
-```
-
-Create a file named **`.env.local`** in your project root (already ignored by `.gitignore`):
-
-```env
-VITE_SUPABASE_URL="https://YOUR_PROJECT_REF.supabase.co"
-VITE_SUPABASE_ANON_KEY="YOUR_SUPABASE_PUBLISHABLE_ANON_KEY"
-```
-
-## Step 5 — Create `src/lib/supabase.ts`
-
-```ts
-import { createClient } from '@supabase/supabase-js';
-
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-
-export const supabase =
-  supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
-    : null;
-```
-
-## Step 6 — Wire `src/services/drawboardStorage.ts` to Supabase
-
-Replace the functions in `src/services/drawboardStorage.ts` with async Supabase calls (with automatic fallback to `localStorage` if env vars aren't set):
-
-```ts
-import { supabase } from '../lib/supabase';
-import { DEFAULT_DRAWBOARD_ENTRIES } from '../data/portfolioConfig';
-import type { DrawboardEntry } from '../types/portfolio';
-
-export async function fetchDrawboardEntries(): Promise<DrawboardEntry[]> {
-  if (!supabase) return DEFAULT_DRAWBOARD_ENTRIES;
-
-  const { data, error } = await supabase
-    .from('drawboard_entries')
-    .select('id, author, image_url, created_at')
-    .order('created_at', { ascending: false })
-    .limit(50);
-
-  if (error || !data) {
-    console.error('Failed to load drawboard entries:', error);
-    return DEFAULT_DRAWBOARD_ENTRIES;
-  }
-
-  return [
-    ...data.map((row) => ({
-      id: row.id,
-      author: row.author,
-      dataUrl: row.image_url,
-      createdAt: row.created_at.slice(0, 10),
-    })),
-    ...DEFAULT_DRAWBOARD_ENTRIES,
-  ];
-}
-
-export async function uploadDrawboardEntry(
-  author: string,
-  pngBlob: Blob
-): Promise<DrawboardEntry | null> {
-  if (!supabase) return null;
-
-  const filePath = `${crypto.randomUUID()}.png`;
-
-  // 1. Upload PNG image to Supabase Storage bucket "drawboard"
-  const { error: uploadError } = await supabase.storage
-    .from('drawboard')
-    .upload(filePath, pngBlob, { contentType: 'image/png', upsert: false });
-
-  if (uploadError) {
-    console.error('Image upload failed:', uploadError);
-    return null;
-  }
-
-  // 2. Get the public URL for the uploaded image
-  const { data: urlData } = supabase.storage.from('drawboard').getPublicUrl(filePath);
-
-  // 3. Save metadata row in PostgreSQL table "drawboard_entries"
-  const { data: row, error: dbError } = await supabase
-    .from('drawboard_entries')
-    .insert({
-      author,
-      image_url: urlData.publicUrl,
-      storage_path: filePath,
-    })
-    .select('id, author, image_url, created_at')
-    .single();
-
-  if (dbError || !row) {
-    console.error('Database insert failed:', dbError);
-    return null;
-  }
-
-  return {
-    id: row.id,
-    author: row.author,
-    dataUrl: row.image_url,
-    createdAt: row.created_at.slice(0, 10),
-  };
-}
-```
-
-Then inside `src/App.tsx`:
-- Call `fetchDrawboardEntries()` inside a `useEffect` on mount.
-- In `handleAddDrawing`, convert `entry.dataUrl` using the included `dataUrlToBlob(entry.dataUrl)` helper and pass it to `uploadDrawboardEntry(entry.author, blob)`.
-
-> **Optional moderation tip**: Add an `approved boolean default false` column to `drawboard_entries` and change the `SELECT` policy to `using (approved = true)` if you want to review drawings in Supabase Table Editor before they appear publicly.
-
-## Step 7 — Push to GitHub
-
-```bash
-git init
-git add .
-git commit -m "Initial portfolio"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO.git
-git push -u origin main
-```
-
-Make sure `.env.local` is **never** committed (`.gitignore` already excludes it).
-
-## Step 8 — Deploy on Vercel
-
-1. Go to [vercel.com](https://vercel.com) → **Add New…** → **Project**.
-2. Import your GitHub repository.
-3. Vercel automatically detects **Vite**:
-   - Framework Preset: `Vite`
-   - Build Command: `npm run build`
-   - Output Directory: `dist`
-4. Open **Environment Variables** and add:
-   - `VITE_SUPABASE_URL` → your Supabase Project URL
-   - `VITE_SUPABASE_ANON_KEY` → your Supabase Publishable / Anon key
-5. Click **Deploy**. Your portfolio goes live with HTTPS and auto-redeploys on every `git push`!
-
-## Step 9 — Test Live After Deployment
-
-1. Open your live Vercel URL in two different browsers (or normal + incognito).
-2. Post a sketch in **Drawboard → Draw one**.
-3. Refresh the second browser — the new drawing and name should appear immediately in the marquee and inside your Supabase Dashboard (**Table Editor → drawboard_entries** and **Storage → drawboard**).
+Check `notification_error`, `notification_attempts` and `next_attempt_at` on a request to diagnose a delay. A failed send leaves the row intact. The worker backs off from one minute to 64 minutes and retries with a [stable idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). When you save a replacement key or sender in Vault, the next scheduled run picks up pending notifications automatically. No new submission is needed. A populated `notified_at` and `resend_id` indicate provider acceptance. Check [Resend](https://resend.com/emails) for final delivery or bounce status.

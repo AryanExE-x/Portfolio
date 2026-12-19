@@ -49,20 +49,28 @@ export function buildSearchEntries(config: PortfolioConfig): SearchEntry[] {
       target: 'projects',
     },
     {
-      id: 'sec-design',
-      label: 'Design',
-      subtitle: 'Interactive posters & motion studies',
+      id: 'sec-github',
+      label: 'GitHub Activity',
+      subtitle: 'Contribution graph & recent commit streak',
       group: 'Sections',
       actionType: 'scroll',
-      target: 'design',
+      target: 'github-activity',
     },
     {
-      id: 'sec-ui',
-      label: 'UI',
-      subtitle: 'Interactive component lab',
+      id: 'sec-dsa',
+      label: 'DSA & LeetCode',
+      subtitle: 'LeetCode stats, difficulty bars & progress graph',
       group: 'Sections',
       actionType: 'scroll',
-      target: 'ui',
+      target: 'dsa',
+    },
+    {
+      id: 'sec-skills',
+      label: 'Skills',
+      subtitle: 'Languages, frameworks, design & tooling',
+      group: 'Sections',
+      actionType: 'scroll',
+      target: 'skills',
     },
     {
       id: 'sec-experience',
@@ -99,22 +107,13 @@ export function buildSearchEntries(config: PortfolioConfig): SearchEntry[] {
     target: project.id,
   }));
 
-  const designs: SearchEntry[] = config.designs.map((design) => ({
-    id: `des-${design.id}`,
-    label: design.title,
-    subtitle: `${design.category} · ${design.year}`,
-    group: 'Design',
-    actionType: 'design',
-    target: design.id,
-  }));
-
-  const uiLab: SearchEntry[] = config.uiItems.map((item) => ({
-    id: `ui-${item.id}`,
-    label: item.title,
-    subtitle: item.category,
-    group: 'UI Lab',
-    actionType: 'ui',
-    target: item.id,
+  const skills: SearchEntry[] = config.skillGroups.map((group) => ({
+    id: `skill-${group.id}`,
+    label: group.title.replace(/^\d+\.\s*/, ''),
+    subtitle: group.items.join(' · '),
+    group: 'Skills',
+    actionType: 'scroll',
+    target: 'skills',
   }));
 
   const actions: SearchEntry[] = [
@@ -137,18 +136,10 @@ export function buildSearchEntries(config: PortfolioConfig): SearchEntry[] {
     {
       id: 'act-resume',
       label: 'View resume',
-      subtitle: 'Preview CV and download summary',
+      subtitle: 'Preview CV and print 1-page PDF',
       group: 'Actions',
       actionType: 'modal',
       target: 'resume',
-    },
-    {
-      id: 'act-edit',
-      label: 'Edit portfolio',
-      subtitle: 'Customize name, projects, links, and bio',
-      group: 'Actions',
-      actionType: 'modal',
-      target: 'editor',
     },
     {
       id: 'act-draw',
@@ -160,7 +151,7 @@ export function buildSearchEntries(config: PortfolioConfig): SearchEntry[] {
     },
   ];
 
-  return [...sections, ...projects, ...designs, ...uiLab, ...actions];
+  return [...sections, ...projects, ...skills, ...actions];
 }
 
 export function filterSearchEntries(entries: SearchEntry[], query: string): SearchEntry[] {
@@ -190,25 +181,25 @@ export function filterSearchEntries(entries: SearchEntry[], query: string): Sear
   return scored.map((item) => item.entry);
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_PATTERN = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]{2,}$/;
 
 export function validateInquiryForm(data: InquiryFormData): InquiryValidationResult {
   const errors: Partial<Record<keyof InquiryFormData, string>> = {};
 
-  if (!data.name.trim() || data.name.trim().length < 2) {
-    errors.name = 'Please enter your name.';
+  if (data.name.trim().length < 2 || data.name.trim().length > 80) {
+    errors.name = 'Enter a name between 2 and 80 characters.';
   }
 
-  if (!EMAIL_PATTERN.test(data.email.trim())) {
+  if (data.email.trim().length > 254 || !EMAIL_PATTERN.test(data.email.trim())) {
     errors.email = 'Please enter a valid email address.';
   }
 
-  if (!data.projectType.trim()) {
-    errors.projectType = 'Please choose an engagement type.';
+  if (!data.role.trim() || data.role.trim().length > 100) {
+    errors.role = 'Enter a role of up to 100 characters.';
   }
 
-  if (!data.message.trim() || data.message.trim().length < 10) {
-    errors.message = 'Share at least a short sentence about what you are building.';
+  if (data.message.trim().length < 10 || data.message.trim().length > 2000) {
+    errors.message = 'Describe your request in 10 to 2,000 characters.';
   }
 
   return {
@@ -237,69 +228,6 @@ export function isValidSafeUrl(url: string): boolean {
   }
 }
 
-export function mergePortfolioConfig(
-  base: PortfolioConfig,
-  partial: unknown
-): PortfolioConfig {
-  if (!partial || typeof partial !== 'object') {
-    return base;
-  }
-  const input = partial as Partial<PortfolioConfig>;
-  return {
-    ...base,
-    brandWordmark:
-      typeof input.brandWordmark === 'string' && input.brandWordmark.trim()
-        ? input.brandWordmark.trim()
-        : base.brandWordmark,
-    fullName:
-      typeof input.fullName === 'string' && input.fullName.trim()
-        ? input.fullName.trim()
-        : base.fullName,
-    pronouns: typeof input.pronouns === 'string' ? input.pronouns.trim() : base.pronouns,
-    role:
-      typeof input.role === 'string' && input.role.trim() ? input.role.trim() : base.role,
-    location:
-      typeof input.location === 'string' && input.location.trim()
-        ? input.location.trim()
-        : base.location,
-    availability:
-      typeof input.availability === 'string' && input.availability.trim()
-        ? input.availability.trim()
-        : base.availability,
-    birthDateIso:
-      typeof input.birthDateIso === 'string' && !Number.isNaN(Date.parse(input.birthDateIso))
-        ? input.birthDateIso
-        : base.birthDateIso,
-    avatarUrl:
-      typeof input.avatarUrl === 'string' && isValidSafeUrl(input.avatarUrl)
-        ? input.avatarUrl
-        : base.avatarUrl,
-    email:
-      typeof input.email === 'string' && EMAIL_PATTERN.test(input.email.trim())
-        ? input.email.trim()
-        : base.email,
-    aboutLines:
-      Array.isArray(input.aboutLines) && input.aboutLines.length > 0
-        ? input.aboutLines.filter((line): line is string => typeof line === 'string')
-        : base.aboutLines,
-    closingHeadline:
-      typeof input.closingHeadline === 'string' && input.closingHeadline.trim()
-        ? input.closingHeadline.trim()
-        : base.closingHeadline,
-    footerCopyright:
-      typeof input.footerCopyright === 'string' && input.footerCopyright.trim()
-        ? input.footerCopyright.trim()
-        : base.footerCopyright,
-    socials: Array.isArray(input.socials) && input.socials.length > 0 ? input.socials : base.socials,
-    projects:
-      Array.isArray(input.projects) && input.projects.length > 0 ? input.projects : base.projects,
-    designs: Array.isArray(input.designs) && input.designs.length > 0 ? input.designs : base.designs,
-    uiItems: Array.isArray(input.uiItems) && input.uiItems.length > 0 ? input.uiItems : base.uiItems,
-    experience: Array.isArray(input.experience) ? input.experience : base.experience,
-    education: Array.isArray(input.education) ? input.education : base.education,
-  };
-}
-
 export async function copyTextToClipboard(text: string): Promise<boolean> {
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -325,3 +253,74 @@ export async function copyTextToClipboard(text: string): Promise<boolean> {
     return false;
   }
 }
+
+export function buildGmailWebComposeUrl(email: string): string {
+  const encoded = encodeURIComponent(email.trim());
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encoded}`;
+}
+
+export function buildGmailAppComposeUrl(email: string, userAgent: string = ''): string {
+  const encoded = encodeURIComponent(email.trim());
+  if (/Android/i.test(userAgent)) {
+    const encodedFallback = encodeURIComponent(buildGmailWebComposeUrl(email));
+    return `intent://co?to=${encoded}#Intent;scheme=googlegmail;package=com.google.android.gm;S.browser_fallback_url=${encodedFallback};end;`;
+  }
+  return `googlegmail:///co?to=${encoded}`;
+}
+
+export function isMobileDeviceForGmail(
+  userAgent: string = '',
+  hasCoarsePointer: boolean = false,
+): boolean {
+  if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent)) {
+    return true;
+  }
+  return hasCoarsePointer;
+}
+
+export function handleGmailComposeClick(
+  event: { preventDefault: () => void },
+  email: string,
+): void {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return;
+  const userAgent = navigator.userAgent || '';
+  const hasCoarsePointer =
+    typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+
+  if (!isMobileDeviceForGmail(userAgent, hasCoarsePointer)) {
+    // Desktop: allow the anchor's native target="_blank" to open Gmail web compose
+    return;
+  }
+
+  event.preventDefault();
+  const webUrl = buildGmailWebComposeUrl(email);
+  const appUrl = buildGmailAppComposeUrl(email, userAgent);
+
+  if (/Android/i.test(userAgent)) {
+    window.location.href = appUrl;
+    return;
+  }
+
+  let appOpened = false;
+  const markOpened = () => {
+    appOpened = true;
+    window.clearTimeout(fallbackTimer);
+  };
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') {
+      markOpened();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
+  };
+  const fallbackTimer = window.setTimeout(() => {
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    if (!appOpened && document.visibilityState === 'visible') {
+      window.location.href = webUrl;
+    }
+  }, 900);
+
+  window.addEventListener('blur', markOpened, { once: true });
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.location.href = appUrl;
+}
+

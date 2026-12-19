@@ -3,27 +3,11 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  Check,
-  Copy,
-  Layers,
   Printer,
   X,
 } from 'lucide-react';
-import type {
-  DesignPiece,
-  PortfolioConfig,
-  ProjectItem,
-  ThemeMode,
-  UiComponentItem,
-} from '../../types/portfolio';
-import { copyTextToClipboard } from '../../utils/portfolioLogic';
-import { DesignArtwork } from '../sections/DesignSection';
-import {
-  CollectionButtonWidget,
-  SelectLightingWidget,
-  SlideToConfirmWidget,
-  TidalLoopWidget,
-} from '../sections/UiLabSection';
+import type { PortfolioConfig, ProjectItem } from '../../types/portfolio';
+import { ProjectSketchArt } from '../sections/ProjectSketchArt';
 
 function ModalShell({
   title,
@@ -53,7 +37,7 @@ function ModalShell({
 
   return (
     <div
-      className="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6 bg-black/72 backdrop-blur-sm"
+      className="no-print fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6 bg-black/72 backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -118,12 +102,6 @@ export function CaseStudyModal({
   onClose: () => void;
   onSelectProject: (p: ProjectItem) => void;
 }) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [project?.id]);
-
   if (!project) return null;
 
   const currentIdx = allProjects.findIndex((p) => p.id === project.id);
@@ -137,34 +115,14 @@ export function CaseStudyModal({
       onClose={onClose}
     >
       <div className="space-y-8">
-        <div
-          className="w-full aspect-[16/9] rounded-xl overflow-hidden border"
-          style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-subtle)' }}
-        >
-          {project.imageUrl && !imgFailed ? (
-            <img
-              src={project.imageUrl}
-              alt={project.imageAlt}
-              referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div
-              className="w-full h-full flex flex-col items-center justify-center gap-2"
-              style={{
-                background: `radial-gradient(circle at 30% 20%, ${project.accentColor}26, transparent 60%), var(--bg-subtle)`,
-              }}
-            >
-              <Layers className="w-7 h-7" style={{ color: project.accentColor }} />
-              <span className="font-display text-2xl font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {project.title}
-              </span>
-            </div>
-          )}
+        <div className="sketch-art-frame w-full aspect-[16/9] group">
+          <ProjectSketchArt project={project} className="p-6 sm:p-8" />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b" style={{ borderColor: 'var(--border-hairline)' }}>
+        <div
+          className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b"
+          style={{ borderColor: 'var(--border-hairline)' }}
+        >
           <div className="space-y-1">
             <p className="text-[16px] font-medium" style={{ color: 'var(--text-primary)' }}>
               {project.tagline}
@@ -173,19 +131,20 @@ export function CaseStudyModal({
               Role: {project.role} <span aria-hidden="true">·</span> {project.stack.join(' / ')}
             </p>
           </div>
-          <a
-            href={project.liveUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full text-[13.5px] font-medium whitespace-nowrap"
-            style={{ backgroundColor: 'var(--text-primary)', color: 'var(--bg-canvas)' }}
-          >
-            <span>Visit live site</span>
-            <ArrowUpRight className="w-4 h-4" />
-          </a>
+          {project.liveUrl && (
+            <a
+              href={project.liveUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 h-10 px-5 rounded-full text-[13.5px] font-medium whitespace-nowrap"
+              style={{ backgroundColor: 'var(--text-primary)', color: 'var(--bg-canvas)' }}
+            >
+              <span>Visit live site</span>
+              <ArrowUpRight className="w-4 h-4" />
+            </a>
+          )}
         </div>
 
-        {/* Metrics row */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
           {project.metrics.map((metric) => (
             <div
@@ -236,7 +195,11 @@ export function CaseStudyModal({
             <ul className="space-y-2">
               {project.highlights.map((item) => (
                 <li key={item} className="flex items-start gap-2.5">
-                  <span className="mt-2 w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" aria-hidden="true" />
+                  <span
+                    className="mt-2 w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: 'var(--text-primary)' }}
+                    aria-hidden="true"
+                  />
                   <span>{item}</span>
                 </li>
               ))}
@@ -244,7 +207,6 @@ export function CaseStudyModal({
           </div>
         </div>
 
-        {/* Next / Previous navigation */}
         <div
           className="pt-6 border-t flex items-center justify-between gap-4"
           style={{ borderColor: 'var(--border-hairline)' }}
@@ -252,7 +214,7 @@ export function CaseStudyModal({
           <button
             type="button"
             onClick={() => onSelectProject(prevProject)}
-            className="inline-flex items-center gap-2 text-[13.5px] font-medium cursor-pointer hover:text-blue-500"
+            className="inline-flex items-center gap-2 text-[13.5px] font-medium cursor-pointer transition-colors hover:text-[var(--text-primary)]"
             style={{ color: 'var(--text-secondary)' }}
           >
             <ArrowLeft className="w-4 h-4" />
@@ -262,7 +224,7 @@ export function CaseStudyModal({
           <button
             type="button"
             onClick={() => onSelectProject(nextProject)}
-            className="inline-flex items-center gap-2 text-[13.5px] font-medium cursor-pointer hover:text-blue-500"
+            className="inline-flex items-center gap-2 text-[13.5px] font-medium cursor-pointer transition-colors hover:text-[var(--text-primary)]"
             style={{ color: 'var(--text-secondary)' }}
           >
             <span>{nextProject.title}</span>
@@ -320,38 +282,18 @@ export function ProjectsArchiveModal({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {filtered.map((project) => (
-          <article key={project.id} className="group flex flex-col">
+          <article key={project.id} className="sketchy-card group flex flex-col p-3.5">
             <button
               type="button"
               onClick={() => {
                 onClose();
                 onSelectProject(project);
               }}
-              className="w-full aspect-[16/10] rounded-xl overflow-hidden border text-left cursor-pointer"
-              style={{ borderColor: 'var(--border-hairline)', backgroundColor: 'var(--bg-subtle)' }}
+              className="sketch-art-frame w-full aspect-[16/10] text-left cursor-pointer"
             >
-              {project.imageUrl ? (
-                <img
-                  src={project.imageUrl}
-                  alt={project.imageAlt}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                />
-              ) : (
-                <div
-                  className="w-full h-full flex flex-col items-center justify-center gap-2"
-                  style={{
-                    background: `radial-gradient(circle at 30% 20%, ${project.accentColor}26, transparent 60%), var(--bg-subtle)`,
-                  }}
-                >
-                  <Layers className="w-6 h-6" style={{ color: project.accentColor }} />
-                  <span className="font-display text-lg font-semibold" style={{ color: 'var(--text-primary)' }}>
-                    {project.title}
-                  </span>
-                </div>
-              )}
+              <ProjectSketchArt project={project} />
             </button>
-            <div className="mt-3 flex items-baseline justify-between gap-2">
+            <div className="mt-3 flex items-baseline justify-between gap-2 px-0.5">
               <h3 className="font-display text-[16px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {project.title}
               </h3>
@@ -359,7 +301,7 @@ export function ProjectsArchiveModal({
                 {project.category} · {project.year}
               </span>
             </div>
-            <p className="mt-1 text-[13.5px]" style={{ color: 'var(--text-secondary)' }}>
+            <p className="mt-1 px-0.5 pb-1 text-[13.5px]" style={{ color: 'var(--text-secondary)' }}>
               {project.tagline}
             </p>
           </article>
@@ -369,176 +311,202 @@ export function ProjectsArchiveModal({
   );
 }
 
-export function DesignLightboxModal({
-  design,
-  allDesigns,
-  showAllMode,
-  onClose,
-  onSelectDesign,
-}: {
-  design: DesignPiece | null;
-  allDesigns: DesignPiece[];
-  showAllMode: boolean;
-  onClose: () => void;
-  onSelectDesign: (d: DesignPiece) => void;
-}) {
-  if (!showAllMode && !design) return null;
+/**
+ * Single-page A4 minimalistic resume rendered exclusively during Print / Save PDF.
+ * Always prints in a warm light beige/cream theme using JetBrains Mono and a shadowed outer border,
+ * regardless of whether the site is currently in dark or light mode.
+ */
+export function PrintableResumeSheet({ config }: { config: PortfolioConfig }) {
+  const monoFont = '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+  const ink = '#161614';
+  const body = '#36342f';
+  const muted = '#635e54';
+  const line = 'rgba(22, 22, 20, 0.16)';
+  const lineStrong = 'rgba(22, 22, 20, 0.34)';
 
-  if (showAllMode) {
-    return (
-      <ModalShell
-        title="Design Archive"
-        subtitle={`${allDesigns.length} motion, identity & WebGL visual studies`}
-        maxWidth="max-w-[960px]"
-        onClose={onClose}
+  return (
+    <div
+      className="print-only-resume"
+      style={{
+        backgroundColor: '#f6f2e9',
+        color: ink,
+        fontFamily: monoFont,
+      }}
+    >
+      <div
+        className="print-resume-frame"
+        style={{
+          backgroundColor: '#fbf9f4',
+          color: ink,
+          fontFamily: monoFont,
+          border: `1px solid ${lineStrong}`,
+          boxShadow: '0 10px 28px rgba(22, 22, 20, 0.14), 0 2px 6px rgba(22, 22, 20, 0.08)',
+        }}
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {allDesigns.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelectDesign(item)}
-              className="group text-left cursor-pointer"
-            >
-              <div
-                className="w-full aspect-[16/10] rounded-xl overflow-hidden border transition-transform duration-200 group-hover:-translate-y-0.5"
-                style={{ borderColor: 'var(--border-hairline)' }}
-              >
-                <DesignArtwork variant={item.variant} />
-              </div>
-              <p className="mt-2 text-[13.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                {item.title}
-              </p>
-              <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                {item.category} · {item.year}
-              </p>
-            </button>
-          ))}
-        </div>
-      </ModalShell>
-    );
-  }
-
-  if (!design) return null;
-  const idx = allDesigns.findIndex((d) => d.id === design.id);
-  const prev = allDesigns[(idx - 1 + allDesigns.length) % allDesigns.length];
-  const next = allDesigns[(idx + 1) % allDesigns.length];
-
-  return (
-    <ModalShell
-      title={design.title}
-      subtitle={`${design.category} · ${design.year} · ${design.tools.join(' / ')}`}
-      maxWidth="max-w-[780px]"
-      onClose={onClose}
-    >
-      <div className="space-y-6">
-        <div
-          className="w-full aspect-[16/10] rounded-xl overflow-hidden border"
-          style={{ borderColor: 'var(--border-hairline)' }}
-        >
-          <DesignArtwork variant={design.variant} />
-        </div>
-        <p className="text-[15px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          {design.description}
-        </p>
-        <div
-          className="pt-4 border-t flex items-center justify-between gap-4"
-          style={{ borderColor: 'var(--border-hairline)' }}
-        >
-          <button
-            type="button"
-            onClick={() => onSelectDesign(prev)}
-            className="inline-flex items-center gap-2 text-[13.5px] font-medium cursor-pointer hover:text-blue-500"
-            style={{ color: 'var(--text-secondary)' }}
+        <div className="space-y-5">
+          {/* Header */}
+          <div
+            className="print-section flex items-end justify-between gap-6 pb-3.5 border-b"
+            style={{ borderColor: lineStrong }}
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{prev.title}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectDesign(next)}
-            className="inline-flex items-center gap-2 text-[13.5px] font-medium cursor-pointer hover:text-blue-500"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <span>{next.title}</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-    </ModalShell>
-  );
-}
-
-export function UiFoldModal({
-  open,
-  items,
-  theme,
-  onClose,
-  onNotify,
-}: {
-  open: boolean;
-  items: UiComponentItem[];
-  theme: ThemeMode;
-  onClose: () => void;
-  onNotify: (msg: string) => void;
-}) {
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  if (!open) return null;
-
-  const copyPrompt = async (item: UiComponentItem) => {
-    const ok = await copyTextToClipboard(item.prompt);
-    if (ok) {
-      setCopiedId(item.id);
-      onNotify(`Copied prompt for ${item.title}`);
-      window.setTimeout(() => setCopiedId(null), 1600);
-    }
-  };
-
-  return (
-    <ModalShell
-      title="Fold UI Library"
-      subtitle="Interactive micro-components with copyable implementation prompts"
-      maxWidth="max-w-[940px]"
-      onClose={onClose}
-    >
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        {items.map((item) => (
-          <div key={item.id} className="space-y-3">
-            {item.id === 'tidal-loop' && <TidalLoopWidget theme={theme} onNotify={onNotify} />}
-            {item.id === 'collection' && <CollectionButtonWidget onNotify={onNotify} />}
-            {item.id === 'slide-confirm' && <SlideToConfirmWidget theme={theme} onNotify={onNotify} />}
-            {item.id === 'select' && <SelectLightingWidget theme={theme} />}
-
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="font-display text-[15.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  {item.title}
-                </h3>
-                <p className="text-[12.5px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {item.category}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => copyPrompt(item)}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-[12px] font-medium cursor-pointer whitespace-nowrap"
-                style={{
-                  borderColor: 'var(--border-hairline)',
-                  backgroundColor: 'var(--bg-surface)',
-                  color: copiedId === item.id ? '#10b981' : 'var(--text-primary)',
-                }}
+            <div>
+              <h1
+                className="text-[22px] font-bold tracking-tight leading-none"
+                style={{ color: ink, fontFamily: monoFont }}
               >
-                {copiedId === item.id ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copiedId === item.id ? 'Copied' : 'Copy prompt'}</span>
-              </button>
+                {config.fullName}
+              </h1>
+              <p className="mt-1.5 text-[10.5px] font-medium" style={{ color: muted }}>
+                {config.role}
+              </p>
             </div>
-            <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {item.description}
+            <div className="text-right text-[9.5px] leading-[1.6]" style={{ color: body }}>
+              <p>{config.email}</p>
+              <p>{config.location}</p>
+              <p>
+                {(config.socials.find((s) => s.id === 'github')?.url || 'https://github.com/AryanExE-x').replace(
+                  /^https?:\/\//,
+                  ''
+                )}
+              </p>
+            </div>
+          </div>
+
+          {/* Summary */}
+          <div className="print-section">
+            <h2
+              className="text-[9.5px] font-semibold tracking-[0.14em] uppercase mb-1.5"
+              style={{ color: muted, fontFamily: monoFont }}
+            >
+              01 / Summary
+            </h2>
+            <p className="text-[9.5px] leading-[1.6]" style={{ color: body }}>
+              {config.resumeSummary}
             </p>
           </div>
-        ))}
+
+          {/* Experience */}
+          <div className="print-section">
+            <h2
+              className="text-[9.5px] font-semibold tracking-[0.14em] uppercase mb-2 pb-1 border-b"
+              style={{ color: muted, borderColor: line, fontFamily: monoFont }}
+            >
+              02 / Experience
+            </h2>
+            <div className="space-y-2.5">
+              {config.experience.map((exp) => (
+                <div key={exp.id}>
+                  <div className="flex justify-between items-baseline gap-2">
+                    <p className="text-[10.5px] font-semibold" style={{ color: ink }}>
+                      {exp.role} <span style={{ color: muted }}>·</span> {exp.company}
+                    </p>
+                    <span className="text-[9px] whitespace-nowrap" style={{ color: muted }}>
+                      {exp.period}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[8.8px]" style={{ color: muted }}>
+                    {exp.location}
+                  </p>
+                  <p className="mt-0.5 text-[9.2px] leading-[1.55]" style={{ color: body }}>
+                    {exp.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Selected Projects */}
+          <div className="print-section">
+            <h2
+              className="text-[9.5px] font-semibold tracking-[0.14em] uppercase mb-2 pb-1 border-b"
+              style={{ color: muted, borderColor: line, fontFamily: monoFont }}
+            >
+              03 / Selected Projects
+            </h2>
+            <div className="space-y-2.5">
+              {config.projects.slice(0, 4).map((p) => (
+                <div key={p.id}>
+                  <div className="flex justify-between items-baseline gap-2">
+                    <p className="text-[10.2px] font-semibold" style={{ color: ink }}>
+                      {p.title}{' '}
+                      <span className="font-normal text-[8.8px]" style={{ color: muted }}>
+                        [{p.stack.join(' / ')}]
+                      </span>
+                    </p>
+                    <span className="text-[9px] whitespace-nowrap" style={{ color: muted }}>
+                      {p.year}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[9.2px] leading-[1.5]" style={{ color: body }}>
+                    {p.tagline}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Skills */}
+          <div className="print-section">
+            <h2
+              className="text-[9.5px] font-semibold tracking-[0.14em] uppercase mb-2 pb-1 border-b"
+              style={{ color: muted, borderColor: line, fontFamily: monoFont }}
+            >
+              04 / Skills
+            </h2>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-2">
+              {config.skillGroups.map((group, idx) => (
+                <div
+                  key={group.id}
+                  className={
+                    config.skillGroups.length % 2 === 1 && idx === config.skillGroups.length - 1
+                      ? 'col-span-2'
+                      : undefined
+                  }
+                >
+                  <p className="text-[9.5px] font-semibold" style={{ color: ink }}>
+                    {group.title.replace(/^\d+\.\s*/, '')}
+                  </p>
+                  <p className="mt-0.5 text-[8.8px] leading-[1.5]" style={{ color: body }}>
+                    {group.items.join(' · ')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Education */}
+          <div className="print-section">
+            <h2
+              className="text-[9.5px] font-semibold tracking-[0.14em] uppercase mb-1.5 pb-1 border-b"
+              style={{ color: muted, borderColor: line, fontFamily: monoFont }}
+            >
+              05 / Education
+            </h2>
+            <div className="space-y-1.5">
+              {config.education.map((edu) => (
+                <div key={edu.id} className="flex justify-between items-baseline gap-2">
+                  <p className="text-[10px] font-semibold" style={{ color: ink }}>
+                    {edu.institution} — <span className="font-normal">{edu.degree}</span>
+                  </p>
+                  <span className="text-[9px] whitespace-nowrap" style={{ color: muted }}>
+                    {[edu.period, edu.location].filter(Boolean).join(' · ')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Footer note */}
+        <div
+          className="pt-2.5 border-t flex justify-between items-center text-[8.5px] tracking-wide"
+          style={{ borderColor: line, color: muted }}
+        >
+          <span>{config.fullName.toUpperCase()} · RESUME</span>
+          <span>{config.email}</span>
+        </div>
       </div>
-    </ModalShell>
+    </div>
   );
 }
 
@@ -561,7 +529,10 @@ export function ResumeModal({
       onClose={onClose}
     >
       <div className="space-y-8">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b" style={{ borderColor: 'var(--border-hairline)' }}>
+        <div
+          className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b"
+          style={{ borderColor: 'var(--border-hairline)' }}
+        >
           <div>
             <p className="text-[14px]" style={{ color: 'var(--text-secondary)' }}>
               {config.email} <span aria-hidden="true">·</span> {config.location}
@@ -574,7 +545,7 @@ export function ResumeModal({
             style={{ backgroundColor: 'var(--text-primary)', color: 'var(--bg-canvas)' }}
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>Print / Save PDF</span>
+            <span>Print / Save PDF (1 Page)</span>
           </button>
         </div>
 
@@ -593,7 +564,11 @@ export function ResumeModal({
           </h3>
           <div className="space-y-4">
             {config.experience.map((exp) => (
-              <div key={exp.id} className="pb-4 border-b last:border-b-0" style={{ borderColor: 'var(--border-hairline)' }}>
+              <div
+                key={exp.id}
+                className="pb-4 border-b last:border-b-0"
+                style={{ borderColor: 'var(--border-hairline)' }}
+              >
                 <div className="flex flex-wrap justify-between gap-2">
                   <h4 className="font-semibold text-[14.5px]" style={{ color: 'var(--text-primary)' }}>
                     {exp.role} · {exp.company}
@@ -615,7 +590,7 @@ export function ResumeModal({
             Selected Projects
           </h3>
           <div className="space-y-2.5">
-            {config.projects.map((p) => (
+            {config.projects.slice(0, 4).map((p) => (
               <div key={p.id} className="flex flex-wrap items-baseline justify-between gap-2 text-[13.5px]">
                 <span style={{ color: 'var(--text-primary)' }}>
                   <strong>{p.title}</strong> — {p.tagline}
@@ -630,30 +605,50 @@ export function ResumeModal({
 
         <div>
           <h3 className="font-display text-[14px] font-semibold mb-2.5" style={{ color: 'var(--text-primary)' }}>
-            Education
+            Skills
           </h3>
-          {config.education.map((edu) => (
-            <div key={edu.id} className="flex flex-wrap justify-between gap-2 text-[14px]">
-              <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13px]">
+            {config.skillGroups.map((group, idx) => (
+              <div
+                key={group.id}
+                className={
+                  config.skillGroups.length % 2 === 1 && idx === config.skillGroups.length - 1
+                    ? 'sm:col-span-2'
+                    : undefined
+                }
+              >
                 <p className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  {edu.institution}
+                  {group.title.replace(/^\d+\.\s*/, '')}
                 </p>
-                <p style={{ color: 'var(--text-secondary)' }}>{edu.degree}</p>
+                <p style={{ color: 'var(--text-secondary)' }}>{group.items.join(' · ')}</p>
               </div>
-              <span className="text-[12.5px] font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
-                {edu.period}
-              </span>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
 
         <div>
-          <h3 className="font-display text-[14px] font-semibold mb-2" style={{ color: 'var(--text-primary)' }}>
-            Capabilities
+          <h3 className="font-display text-[14px] font-semibold mb-2.5" style={{ color: 'var(--text-primary)' }}>
+            Education
           </h3>
-          <p className="text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            {config.resumeSkills.join(' · ')}
-          </p>
+          <div className="space-y-3">
+            {config.education.map((edu) => (
+              <div key={edu.id} className="flex flex-wrap justify-between gap-2 text-[14px]">
+                <div>
+                  <p className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {edu.institution}
+                  </p>
+                  <p style={{ color: 'var(--text-secondary)' }}>
+                    {[edu.degree, edu.location].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+                {edu.period && (
+                  <span className="text-[12.5px] font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
+                    {edu.period}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </ModalShell>

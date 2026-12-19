@@ -1,17 +1,34 @@
 interface BrandMarkProps {
   className?: string;
+  inverted?: boolean;
 }
 
-export function BrandMark({ className = 'w-5 h-5' }: BrandMarkProps) {
+/**
+ * Dual-theme curved "A" brand mark using the user-supplied light and dark assets.
+ * Switches automatically with CSS theme classes (instant inside circular View Transitions)
+ * and blends background edges out seamlessly.
+ */
+export function BrandMark({ className = 'w-9 h-9', inverted = false }: BrandMarkProps) {
+  const lightAsset = '/assets/aistudio/image_f5e8a961.png';
+  const darkAsset = '/assets/aistudio/image_199be385.png';
+
+  const lightVisibility = inverted ? 'hidden dark:block' : 'block dark:hidden';
+  const darkVisibility = inverted ? 'block dark:hidden' : 'hidden dark:block';
+
   return (
-    <svg
-      viewBox="0 0 32 28"
-      fill="currentColor"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M15.6 13.8C13.7 8.4 8.7 2.8 3.6 2.2 1.2 1.9.3 3.7.7 6.2c.5 3.1 2.2 6.8 4.4 9-1.6 1.5-2.5 3.9-2.1 6.2.4 2.4 2.5 4.2 5.1 4 3.4-.2 6.4-3.1 7.5-7.1 1.1 4 4.1 6.9 7.5 7.1 2.6.2 4.7-1.6 5.1-4 .4-2.3-.5-4.7-2.1-6.2 2.2-2.2 3.9-5.9 4.4-9 .4-2.5-.5-4.3-2.9-4-5.1.6-10.1 6.2-12 11.6Z" />
-      <path d="M15.1 6.4c-.3-1.6-.9-3.1-1.9-4.1-.3-.3-.1-.8.3-.7 1.1.3 2 1.4 2.5 2.7.5-1.3 1.4-2.4 2.5-2.7.4-.1.6.4.3.7-1 1-1.6 2.5-1.9 4.1-.1.5-.8.7-.9.7-.1 0-.8-.2-.9-.7Z" />
-    </svg>
+    <span className={`relative inline-flex items-center justify-center shrink-0 ${className}`} aria-hidden="true">
+      <img
+        src={lightAsset}
+        alt="A logo"
+        referrerPolicy="no-referrer"
+        className={`w-full h-full object-contain select-none pointer-events-none mix-blend-multiply brightness-[1.08] contrast-[1.3] ${lightVisibility}`}
+      />
+      <img
+        src={darkAsset}
+        alt="A logo"
+        referrerPolicy="no-referrer"
+        className={`w-full h-full object-contain select-none pointer-events-none mix-blend-screen brightness-[0.94] contrast-[1.3] ${darkVisibility}`}
+      />
+    </span>
   );
 }

@@ -4,66 +4,34 @@ import type { DrawboardEntry } from '../../types/portfolio';
 
 interface DrawboardSectionProps {
   entries: DrawboardEntry[];
+  loading: boolean;
+  loadError: boolean;
   onOpenDraw: () => void;
   onOpenGallery: () => void;
 }
 
 export function DrawingPreview({ entry }: { entry: DrawboardEntry }) {
-  if (entry.dataUrl) {
-    return (
-      <img
-        src={entry.dataUrl}
-        alt={`Sketch by ${entry.author}`}
-        referrerPolicy="no-referrer"
-        className="w-full h-full object-contain bg-[#f7f4ee]"
-      />
-    );
-  }
-
   return (
-    <svg
-      viewBox="0 0 260 140"
-      className="w-full h-full bg-[#f7f4ee]"
-      aria-label={`Sketch by ${entry.author}`}
-    >
-      {entry.strokes?.map((stroke, idx) => {
-        if (stroke.points.length === 1) {
-          const pt = stroke.points[0];
-          return (
-            <circle
-              key={idx}
-              cx={pt.x}
-              cy={pt.y}
-              r={stroke.width / 2}
-              fill={stroke.color}
-            />
-          );
-        }
-        const d = stroke.points
-          .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x} ${pt.y}`)
-          .join(' ');
-        return (
-          <path
-            key={idx}
-            d={d}
-            fill="none"
-            stroke={stroke.color}
-            strokeWidth={stroke.width}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        );
-      })}
-    </svg>
+    <img
+      src={entry.dataUrl}
+      alt={`Sketch by ${entry.author}`}
+      referrerPolicy="no-referrer"
+      className="w-full h-full object-contain bg-[#f7f4ee]"
+    />
   );
 }
 
 export function DrawboardSection({
   entries,
+  loading,
+  loadError,
   onOpenDraw,
   onOpenGallery,
 }: DrawboardSectionProps) {
   const [paused, setPaused] = useState(false);
+  // A loop needs a full row of sketches before the first one repeats.
+  const scrolls = entries.length >= 5;
+  const cards = scrolls ? [...entries, ...entries] : entries;
 
   return (
     <section
@@ -76,7 +44,7 @@ export function DrawboardSection({
           className="text-[14px] font-medium"
           style={{ color: 'var(--text-secondary)' }}
         >
-          Drawboard
+          Drawboard · Leave a Memory
         </h2>
 
         <div className="flex items-center gap-4 text-[13.5px]">
@@ -99,47 +67,53 @@ export function DrawboardSection({
         </div>
       </div>
 
-      <div
-        className={`marquee-wrap relative w-full overflow-hidden ${
-          paused ? 'marquee-paused' : ''
-        }`}
-      >
-        <div className="marquee-track animate-marquee-slow flex w-max gap-4 px-5 sm:px-10">
-          {[...entries, ...entries].map((entry, idx) => (
-            <button
-              key={`${entry.id}-${idx}`}
-              type="button"
-              onClick={onOpenGallery}
-              className="w-[186px] shrink-0 text-left cursor-pointer group"
-            >
-              <div
-                className="w-full h-[106px] rounded-xl overflow-hidden border transition-transform duration-200 group-hover:-translate-y-0.5"
-                style={{ borderColor: 'var(--border-hairline)' }}
+      {entries.length === 0 ? (
+        <p className="px-5 sm:px-10 text-[13px]" style={{ color: 'var(--text-muted)' }} role="status">
+          {loading ? 'Loading sketches…' : loadError ? 'Couldn’t load sketches. Open the gallery to retry.' : 'Be the first to draw something.'}
+        </p>
+      ) : (
+        <div className={`marquee-wrap relative w-full overflow-hidden ${paused ? 'marquee-paused' : ''}`}>
+          <div className={scrolls
+            ? 'marquee-track animate-marquee-slow flex w-max gap-4 pr-4'
+            : 'flex flex-wrap gap-4 px-5 sm:px-10'
+          }>
+            {cards.map((entry, idx) => (
+              <button
+                key={`${entry.id}-${idx}`}
+                type="button"
+                onClick={onOpenGallery}
+                aria-hidden={idx >= entries.length}
+                tabIndex={idx >= entries.length ? -1 : 0}
+                className={`w-[186px] shrink-0 text-left cursor-pointer group ${scrolls ? '' : 'max-w-[calc(50%-0.5rem)]'}`}
               >
-                <DrawingPreview entry={entry} />
-              </div>
-              <p
-                className="mt-2 text-[12px] truncate"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {entry.author}
-              </p>
-            </button>
-          ))}
+                <div
+                  className="w-full aspect-[186/106] rounded-xl overflow-hidden border transition-transform duration-200 group-hover:-translate-y-0.5"
+                  style={{ borderColor: 'var(--border-hairline)' }}
+                >
+                  <DrawingPreview entry={entry} />
+                </div>
+                <p className="mt-2 text-[12px] truncate" style={{ color: 'var(--text-muted)' }}>
+                  {entry.author}
+                </p>
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
-      <div className="px-5 sm:px-10 mt-5">
-        <button
-          type="button"
-          onClick={() => setPaused((p) => !p)}
-          className="inline-flex items-center gap-1.5 text-[12.5px] cursor-pointer transition-colors hover:text-[var(--text-primary)]"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
-          <span>{paused ? 'Resume gallery' : 'Pause gallery'}</span>
-        </button>
-      </div>
+      {scrolls && (
+        <div className="px-5 sm:px-10 mt-5">
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            className="inline-flex items-center gap-1.5 text-[12.5px] cursor-pointer transition-colors hover:text-[var(--text-primary)]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+            <span>{paused ? 'Resume gallery' : 'Pause gallery'}</span>
+          </button>
+        </div>
+      )}
     </section>
   );
 }

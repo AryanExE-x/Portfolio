@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Eraser, Trash2, Undo2, X } from 'lucide-react';
+import { Eraser, Undo2, X } from 'lucide-react';
 import type { DrawboardEntry, DrawingStroke } from '../../types/portfolio';
 import { sanitizeAuthorName } from '../../utils/portfolioLogic';
+import { database } from '../../services/drawboardStorage';
+import { createSubmissionId } from '../../utils/submissionId';
 import { DrawingPreview } from '../sections/DrawboardSection';
 
 const BRUSH_COLORS = ['#111827', '#2563eb', '#dc2626', '#059669', '#d97706'];
@@ -22,6 +24,8 @@ export function DrawCanvasModal({
   const [width, setWidth] = useState(3);
   const [author, setAuthor] = useState('');
   const [error, setError] = useState('');
+  const [posting, setPosting] = useState(false);
+  const pendingId = useRef<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -29,12 +33,17 @@ export function DrawCanvasModal({
     setCurrentStroke(null);
     setAuthor('');
     setError('');
+    pendingId.current = null;
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || posting) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, posting]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -82,6 +91,8 @@ export function DrawCanvasModal({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (posting) return;
+    pendingId.current = null;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     setError('');
     setCurrentStroke({ points: [getPoint(e)], color, width });
@@ -101,36 +112,40 @@ export function DrawCanvasModal({
     setCurrentStroke(null);
   };
 
-  const handlePost = () => {
+  const handlePost = async () => {
+    if (posting || !canvasRef.current) return;
     if (strokes.length === 0) {
       setError('Draw at least one stroke before posting.');
       return;
     }
-    const canvas = canvasRef.current;
-    const dataUrl = canvas?.toDataURL('image/png');
-    onSubmitDrawing({
-      id: `draw-${Date.now()}`,
-      author: sanitizeAuthorName(author),
-      createdAt: new Date().toISOString().slice(0, 10),
-      dataUrl,
-      strokes,
-      isCustom: true,
-    });
-    onClose();
+    setPosting(true);
+    setError('');
+    try {
+      pendingId.current ??= createSubmissionId();
+      const entry = await database.postDrawing(
+        pendingId.current, sanitizeAuthorName(author), canvasRef.current.toDataURL('image/png')
+      );
+      onSubmitDrawing(entry);
+      onClose();
+    } catch {
+      setError('Couldn’t post your sketch. It’s still here. Please try again.');
+    } finally {
+      setPosting(false);
+    }
   };
 
   return (
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/72 backdrop-blur-md"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (!posting && e.target === e.currentTarget) onClose();
       }}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Draw on Drawboard"
-        className="animate-dialog-in w-full max-w-[580px] rounded-2xl border p-6"
+        className="animate-dialog-in w-full max-w-[580px] max-h-[94dvh] overflow-y-auto rounded-2xl border p-6"
         style={{
           backgroundColor: 'var(--bg-elevated)',
           borderColor: 'var(--border-strong)',
@@ -143,12 +158,13 @@ export function DrawCanvasModal({
               Drawboard
             </h2>
             <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-              Leave a quick signature or sketch on the guestbook wall.
+              Your sketch and display name will be public.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
+            disabled={posting}
             aria-label="Close drawing studio"
             className="w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer"
             style={{ borderColor: 'var(--border-hairline)', color: 'var(--text-secondary)' }}
@@ -166,14 +182,15 @@ export function DrawCanvasModal({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
+          onPointerCancel={handlePointerUp}
           className="w-full aspect-[520/280] rounded-xl border touch-none cursor-crosshair bg-[#f7f4ee]"
           style={{ borderColor: 'var(--border-strong)' }}
         />
 
-        {error && <p className="mt-2 text-[12.5px] text-rose-500">{error}</p>}
+        {error && <p role="alert" className="mt-2 text-[12.5px] text-rose-500">{error}</p>}
 
         {/* Brush controls */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <fieldset disabled={posting} className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             {BRUSH_COLORS.map((swatch) => (
               <button
@@ -182,7 +199,7 @@ export function DrawCanvasModal({
                 aria-label={`Select brush color ${swatch}`}
                 onClick={() => setColor(swatch)}
                 className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
-                  color === swatch ? 'scale-115 ring-2 ring-blue-500 ring-offset-2 ring-offset-[var(--bg-elevated)]' : ''
+                  color === swatch ? 'scale-115 ring-2 ring-zinc-700 dark:ring-zinc-200 ring-offset-2 ring-offset-[var(--bg-elevated)]' : ''
                 }`}
                 style={{ backgroundColor: swatch }}
               />
@@ -194,14 +211,17 @@ export function DrawCanvasModal({
               value={width}
               onChange={(e) => setWidth(Number(e.target.value))}
               aria-label="Brush stroke width"
-              className="w-20 ml-2 accent-blue-600 cursor-pointer"
+              className="w-20 ml-2 accent-zinc-900 dark:accent-zinc-100 cursor-pointer"
             />
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setStrokes((prev) => prev.slice(0, -1))}
+              onClick={() => {
+                pendingId.current = null;
+                setStrokes(prev => prev.slice(0, -1));
+              }}
               disabled={strokes.length === 0}
               className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border text-[12.5px] cursor-pointer disabled:opacity-40"
               style={{ borderColor: 'var(--border-hairline)', color: 'var(--text-secondary)' }}
@@ -220,25 +240,31 @@ export function DrawCanvasModal({
               <span>Clear</span>
             </button>
           </div>
-        </div>
+        </fieldset>
 
         <div className="mt-5 pt-4 border-t flex flex-col sm:flex-row sm:items-center gap-3" style={{ borderColor: 'var(--border-hairline)' }}>
           <input
             type="text"
             value={author}
-            onChange={(e) => setAuthor(e.target.value)}
+            maxLength={28}
+            disabled={posting}
+            onChange={(e) => {
+              pendingId.current = null;
+              setAuthor(e.target.value);
+            }}
             placeholder="Your name (optional)"
             aria-label="Your name"
-            className="flex-1 h-10 px-3.5 rounded-lg border text-[13.5px] bg-transparent outline-none focus:border-blue-500"
+            className="flex-1 h-10 px-3.5 rounded-lg border text-[13.5px] bg-transparent outline-none focus:border-[var(--text-primary)]"
             style={{ borderColor: 'var(--border-hairline)', color: 'var(--text-primary)' }}
           />
           <button
             type="button"
             onClick={handlePost}
+            disabled={posting || Boolean(currentStroke)}
             className="h-10 px-5 rounded-full text-[13.5px] font-medium cursor-pointer whitespace-nowrap"
             style={{ backgroundColor: 'var(--text-primary)', color: 'var(--bg-canvas)' }}
           >
-            Post to gallery
+            {posting ? 'Posting…' : 'Post to gallery'}
           </button>
         </div>
       </div>
@@ -251,13 +277,19 @@ export function DrawGalleryModal({
   entries,
   onClose,
   onOpenDraw,
-  onDeleteEntry,
+  loading,
+  loadError,
+  hasMore,
+  onLoadMore,
 }: {
   open: boolean;
   entries: DrawboardEntry[];
   onClose: () => void;
   onOpenDraw: () => void;
-  onDeleteEntry: (id: string) => void;
+  loading: boolean;
+  loadError: boolean;
+  hasMore: boolean;
+  onLoadMore: () => void;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -297,7 +329,7 @@ export function DrawGalleryModal({
               Drawboard Gallery
             </h2>
             <p className="text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
-              {entries.length} sketches on the wall
+              {loading ? 'Loading sketches…' : `${entries.length} ${entries.length === 1 ? 'sketch' : 'sketches'} shown`}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -325,6 +357,11 @@ export function DrawGalleryModal({
         </div>
 
         <div className="overflow-y-auto p-6 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5">
+          {!loading && !loadError && !hasMore && entries.length === 0 && (
+            <p className="col-span-full text-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
+              No sketches yet. Be the first to draw something.
+            </p>
+          )}
           {entries.map((entry) => (
             <div key={entry.id} className="flex flex-col">
               <div
@@ -341,20 +378,18 @@ export function DrawGalleryModal({
                   <span className="text-[11.5px] font-mono-tabular" style={{ color: 'var(--text-muted)' }}>
                     {entry.createdAt}
                   </span>
-                  {entry.isCustom && (
-                    <button
-                      type="button"
-                      onClick={() => onDeleteEntry(entry.id)}
-                      aria-label={`Delete sketch by ${entry.author}`}
-                      className="p-1 text-rose-500 hover:bg-rose-500/10 rounded cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
                 </div>
               </div>
             </div>
           ))}
+          {!loading && (hasMore || loadError) && (
+            <div className="col-span-full text-center text-[13px]">
+              {loadError && <p role="alert">Couldn’t load shared sketches.</p>}
+              <button type="button" onClick={onLoadMore} className="mt-2 cursor-pointer underline">
+                {loadError ? 'Try again' : 'Load older sketches'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>
